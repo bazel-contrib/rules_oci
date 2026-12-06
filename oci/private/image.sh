@@ -30,6 +30,23 @@ function base_from_scratch() {
   jq -n --argjson platform "$platform" '{created: "1970-01-01T00:00:00Z", config:{}, history:[], rootfs:{type: "layers", diff_ids:[]}} + $platform' | update_config >/dev/null
 }
 
+function base_from_empty() {
+  local config_digest=
+  EMPTY_CONFIG=1
+  config_digest="$(printf '{}' | regctl blob put "$REF" 2>/dev/null)"
+  jq -n --arg digest "$config_digest" '{
+    schemaVersion: 2,
+    mediaType: "application/vnd.oci.image.manifest.v1+json",
+    config: {
+      mediaType: "application/vnd.oci.empty.v1+json",
+      digest: $digest,
+      size: 2,
+      data: "e30="
+    },
+    layers: []
+  }' | update_manifest
+}
+
 function base_from() {
   local path="$1"
   # shellcheck disable=SC2045
@@ -46,6 +63,16 @@ function base_from() {
   done
   coreutils cp --no-preserve=mode "$path/oci-layout" "$OUTPUT/oci-layout"
   jq '.manifests[0].annotations["org.opencontainers.image.ref.name"] = "intermediate"' "$path/index.json" >"$OUTPUT/index.json"
+  if [[ $(get_manifest | jq -r '.config.mediaType') == "application/vnd.oci.empty.v1+json" ]]; then
+    EMPTY_CONFIG=1
+  fi
+}
+
+function require_image_config() {
+  if [[ "$EMPTY_CONFIG" == "1" ]]; then
+    echo "ERROR: $1 cannot be applied to an OCI artifact with an empty config (application/vnd.oci.empty.v1+json)" >&2
+    exit 1
+  fi
 }
 
 function get_config() {
@@ -91,9 +118,15 @@ function add_layer() {
 
   desc="$(jq --arg comp_ext "${comp_ext}" '.compression |= (if . != "" then "\($comp_ext)\(.)" end)' <<< "$desc")"
 
-  new_config_digest=$(
-    get_config | jq --argjson desc "$desc" '.rootfs.diff_ids += [$desc.diffid] | .history += [$desc.history]' | update_config
-  )
+  if [[ "$EMPTY_CONFIG" == "1" ]]; then
+    get_manifest |
+      jq '.layers += [{size: $desc.size, digest: $desc.digest, mediaType: "\($media_type)\($desc.compression)"}]' \
+        --argjson desc "$desc" \
+        --arg media_type "${media_type}" | update_manifest
+  else
+    new_config_digest=$(
+      get_config | jq --argjson desc "$desc" '.rootfs.diff_ids += [$desc.diffid] | .history += [$desc.history]' | update_config
+    )
 
   get_manifest |
     jq '.config.digest = $config_digest |
@@ -101,6 +134,7 @@ function add_layer() {
       --arg config_digest "${new_config_digest}" \
       --argjson desc "${desc}" \
       --arg media_type "${media_type}" | update_manifest
+  fi
 
   local digest_path=
   local output_path=
@@ -116,9 +150,13 @@ function add_layer() {
 }
 
 CONFIG="{}"
+EMPTY_CONFIG=0
 
 for ARG in "$@"; do
   case "$ARG" in
+  --empty)
+    base_from_empty
+    ;;
   --scratch=*)
     base_from_scratch "${ARG#--scratch=}"
     ;;
@@ -130,6 +168,7 @@ for ARG in "$@"; do
     add_layer "${layer}" "$descriptor"
     ;;
   --env=*)
+    require_image_config "--env"
     # Get environment from existing config
     env=$(get_config | jq '(.config.Env // []) | map(. | split("=") | {"key": .[0], "value": .[1:] | join("=")})')
     while IFS= read -r expansion || [ -n "$expansion" ]; do
@@ -147,36 +186,49 @@ for ARG in "$@"; do
     CONFIG=$(jq --argjson envs "${env}" '.config.Env = ($envs | map("\(.key)=\(.value)"))' <<<"$CONFIG")
     ;;
   --cmd=*)
+    require_image_config "--cmd"
     CONFIG=$(jq --rawfile cmd "${ARG#--cmd=}" '.config.Cmd = ($cmd | split("\n") | map(select(. | length > 0)) | map(. | sub("%5Cn"; "\n"; "g")))' <<<"$CONFIG")
     ;;
   --entrypoint=*)
+    require_image_config "--entrypoint"
     # NOTE: setting entrypoint deletes `.config.Cmd` which is consistent with crane and Dockerfile behavior.
     # See: https://github.com/bazel-contrib/rules_oci/issues/649
     # See: https://github.com/google/go-containerregistry/blob/c3d1dcc932076c15b65b8b9acfff1d47ded2ebf9/cmd/crane/cmd/mutate.go#L107
     CONFIG=$(jq --rawfile entrypoint "${ARG#--entrypoint=}" '.config.Cmd = null | .config.Entrypoint = ($entrypoint | split("\n") | map(select(. | length > 0)) | map(. | sub("%5Cn"; "\n"; "g")))' <<<"$CONFIG")
     ;;
   --exposed-ports=*)
+    require_image_config "--exposed-ports"
     CONFIG=$(jq --rawfile ep "${ARG#--exposed-ports=}" '.config.ExposedPorts = ($ep | split(",") | map({key: ., value: {}}) | from_entries)' <<<"$CONFIG")
     ;;
   --volumes=*)
+    require_image_config "--volumes"
     CONFIG=$(jq --rawfile volumes "${ARG#--volumes=}" '.config.Volumes = ($volumes | split(",") | map({key: ., value: {}}) | from_entries)' <<<"$CONFIG")
     ;;
   --user=*)
+    require_image_config "--user"
     CONFIG=$(jq --arg user "${ARG#--user=}" '.config.User = $user' <<<"$CONFIG")
     ;;
   --workdir=*)
+    require_image_config "--workdir"
     CONFIG=$(jq --arg workdir "${ARG#--workdir=}" '.config.WorkingDir = $workdir' <<<"$CONFIG")
     ;;
   --labels=*)
+    require_image_config "--labels"
     CONFIG=$(jq --rawfile labels "${ARG#--labels=}" '.config.Labels += ($labels | split("\n") | map(select(. | length > 0)) | map(. | split("=")) | map({key: .[0], value: .[1:] | join("=")}) | from_entries)' <<<"$CONFIG")
     ;;
   --created=*)
+    require_image_config "--created"
     CONFIG=$(jq --rawfile created "${ARG#--created=}" '.created = $created' <<<"$CONFIG")
     ;;
   --annotations=*)
     get_manifest |
       jq --rawfile annotations "${ARG#--annotations=}" \
       '.annotations += ([($annotations | split("\n") | .[] | select(. != ""))] | map(. | split("=")) | map({key: .[0], value: .[1:] | join("=")}) | from_entries)' |
+      update_manifest
+    ;;
+  --artifact-type=*)
+    get_manifest |
+      jq --arg artifact_type "${ARG#--artifact-type=}" '.artifactType = $artifact_type' |
       update_manifest
     ;;
   *)
@@ -186,6 +238,8 @@ for ARG in "$@"; do
   esac
 done
 
-get_config | jq --argjson config "$CONFIG" '. *= $config | del(.config.Cmd|nulls)' | update_config >/dev/null
+if [[ "$EMPTY_CONFIG" == "0" ]]; then
+  get_config | jq --argjson config "$CONFIG" '. *= $config | del(.config.Cmd|nulls)' | update_config >/dev/null
+fi
 ## TODO: container structure is broken
 (JSON="$(coreutils cat "$OUTPUT/index.json")" && jq "del(.manifests[].annotations)" >"$OUTPUT/index.json" <<<"$JSON")

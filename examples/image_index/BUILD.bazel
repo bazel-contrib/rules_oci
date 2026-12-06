@@ -154,3 +154,33 @@ assert_contains(
     actual = ":app_all_annotated_from_file_manifest",
     expected = "deadbeef",
 )
+
+oci_image(
+    name = "sbom_artifact",
+    artifact_type = "application/spdx+json",
+    tars = [":say_hello"],
+)
+
+oci_image_index(
+    name = "sbom_artifact_index",
+    artifact_type = "application/spdx+json",
+    images = [":sbom_artifact"],
+)
+
+genrule(
+    name = "sbom_artifact_index_manifest",
+    srcs = [":sbom_artifact_index"],
+    outs = ["sbom_artifact_index_manifest.json"],
+    cmd = """
+        set -euo pipefail
+        digest=$$($(JQ_BIN) -r '.manifests[0].digest | sub(":"; "/")' $(location :sbom_artifact_index)/index.json)
+        $(JQ_BIN) -c '{artifactType, childArtifactType: .manifests[0].artifactType, hasPlatform: (.manifests[0] | has("platform"))}' $(location :sbom_artifact_index)/blobs/$$digest > $@
+    """,
+    toolchains = ["@jq_toolchains//:resolved_toolchain"],
+)
+
+assert_contains(
+    name = "check_sbom_artifact_index_manifest",
+    actual = ":sbom_artifact_index_manifest",
+    expected = '{"artifactType":"application/spdx+json","childArtifactType":"application/spdx+json","hasPlatform":false}',
+)
