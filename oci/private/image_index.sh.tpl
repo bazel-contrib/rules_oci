@@ -20,11 +20,13 @@ function add_image() {
     for manifest in "${manifests}"; do
         local manifest_blob_path=$("${JQ}" -r '.digest | sub(":"; "/")' <<< ${manifest})
         local config_blob_path=$("${JQ}" -r '.config.digest | sub(":"; "/")' "${image_path}/blobs/${manifest_blob_path}")
+        local child_artifact_type=$("${JQ}" -r '.artifactType // empty' "${image_path}/blobs/${manifest_blob_path}")
 
         local platform=$("${JQ}" -c '{"os": .os, "architecture": .architecture, "variant": .variant, "os.version": .["os.version"], "os.features": .["os.features"]} | with_entries(select( .value != null ))' "${image_path}/blobs/${config_blob_path}")
         "${JQ}" --argjson platform "${platform}" \
+                --arg artifact_type "${child_artifact_type}" \
                 --argjson manifest "${manifest}" \
-                '.manifests += [$manifest + {"platform": $platform}]'\
+                '.manifests += [$manifest + (if ($platform | length) > 0 then {"platform": $platform} else {} end) + (if $artifact_type != "" then {"artifactType": $artifact_type} else {} end)]'\
                 "${output_path}/manifest_list.json" > "${output_path}/manifest_list.new.json"
         "${COREUTILS}" cp --no-preserve=mode "${output_path}/manifest_list.new.json" "${output_path}/manifest_list.json"
     done
@@ -51,6 +53,7 @@ function create_oci_layout() {
 CURRENT_IMAGE=""
 OUTPUT=""
 ANNOTATIONS=""
+ARTIFACT_TYPE=""
 
 for ARG in "$@"; do
     case "$ARG" in
@@ -58,6 +61,7 @@ for ARG in "$@"; do
         (--image=*) CURRENT_IMAGE="${ARG#--image=}"; add_image "$CURRENT_IMAGE" "$OUTPUT" ;;
         (--blob=*) copy_blob "${CURRENT_IMAGE}" "$OUTPUT" "${ARG#--blob=}" ;;
         (--annotations=*) ANNOTATIONS="${ARG#--annotations=}" ;;
+        (--artifact-type=*) ARTIFACT_TYPE="${ARG#--artifact-type=}" ;;
         (*) echo "Unknown argument ${ARG}"; exit 1;;
     esac
 done
@@ -65,6 +69,13 @@ done
 if [[ -n "${ANNOTATIONS}" ]]; then
     "${JQ}" --rawfile annotations "${ANNOTATIONS}" \
             '.annotations += ([($annotations | split("\n") | .[] | select(. != ""))] | map(. | split("=")) | map({key: .[0], value: .[1:] | join("=")}) | from_entries)' \
+            "${OUTPUT}/manifest_list.json" > "${OUTPUT}/manifest_list.new.json"
+    "${COREUTILS}" cp --no-preserve=mode "${OUTPUT}/manifest_list.new.json" "${OUTPUT}/manifest_list.json"
+fi
+
+if [[ -n "${ARTIFACT_TYPE}" ]]; then
+    "${JQ}" --arg artifact_type "${ARTIFACT_TYPE}" \
+            '.artifactType = $artifact_type' \
             "${OUTPUT}/manifest_list.json" > "${OUTPUT}/manifest_list.new.json"
     "${COREUTILS}" cp --no-preserve=mode "${OUTPUT}/manifest_list.new.json" "${OUTPUT}/manifest_list.json"
 fi

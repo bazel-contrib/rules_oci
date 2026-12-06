@@ -86,6 +86,9 @@ A list of platform targets to build the image for. If specified, only one image 
         doc = "A file containing a dictionary of annotations to apply to the index manifest. Each line should be in the form `name=value`.",
         allow_single_file = True,
     ),
+    "artifact_type": attr.string(
+        doc = "The `artifactType` of the OCI image index manifest.",
+    ),
     "_image_index_sh_tpl": attr.label(default = "image_index.sh.tpl", allow_single_file = True),
     "_allowlist_function_transition": attr.label(
         default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
@@ -129,6 +132,8 @@ def _oci_image_index_impl(ctx):
     if ctx.attr.annotations:
         args.add(ctx.file.annotations.path, format = "--annotations=%s")
         inputs.append(ctx.file.annotations)
+    if ctx.attr.artifact_type:
+        args.add(ctx.attr.artifact_type, format = "--artifact-type=%s")
 
     ctx.actions.run(
         inputs = inputs,

@@ -607,6 +607,110 @@ assert_oci_config(
     image = ":case20",
 )
 
+# Case 21: platform-independent OCI 1.1 artifact using empty config
+oci_image(
+    name = "case21_artifact",
+    annotations = {
+        "org.opencontainers.image.title": "sbom",
+    },
+    artifact_type = "application/spdx+json",
+    tars = [":case13_empty_tar"],
+)
+
+genrule(
+    name = "case21_manifest",
+    srcs = [":case21_artifact"],
+    outs = ["case21_manifest.json"],
+    cmd = """
+        set -euo pipefail
+        image_path="$(location :case21_artifact)"
+        manifest_digest=$$($(JQ_BIN) -r '.manifests[0].digest | sub(":"; "/")' "$$image_path/index.json")
+        config_digest=$$($(JQ_BIN) -r '.config.digest | sub(":"; "/")' "$$image_path/blobs/$$manifest_digest")
+        test "$$(cat "$$image_path/blobs/$$config_digest")" = "{}"
+        $(JQ_BIN) -S '{schemaVersion, mediaType, artifactType, config, annotations, layerCount: (.layers | length)}' "$$image_path/blobs/$$manifest_digest" > $@
+    """,
+    toolchains = ["@jq_toolchains//:resolved_toolchain"],
+)
+
+write_file(
+    name = "case21_expected",
+    out = "case21_expected.json",
+    content = [json.encode_indent({
+        "annotations": {
+            "org.opencontainers.image.title": "sbom",
+        },
+        "artifactType": "application/spdx+json",
+        "config": {
+            "data": "e30=",
+            "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+            "mediaType": "application/vnd.oci.empty.v1+json",
+            "size": 2,
+        },
+        "layerCount": 1,
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "schemaVersion": 2,
+    })],
+)
+
+assert_json_matches(
+    name = "test_case21",
+    file1 = ":case21_manifest",
+    file2 = ":case21_expected",
+)
+
+# Case 22: extending an empty-config OCI 1.1 artifact and setting artifact_type with platform config
+oci_image(
+    name = "case22_derived_artifact",
+    base = ":case21_artifact",
+    tars = [":case13_empty_tar2"],
+)
+
+genrule(
+    name = "case22_derived_manifest",
+    srcs = [":case22_derived_artifact"],
+    outs = ["case22_derived_manifest.json"],
+    cmd = """
+        set -euo pipefail
+        image_path="$(location :case22_derived_artifact)"
+        manifest_digest=$$($(JQ_BIN) -r '.manifests[0].digest | sub(":"; "/")' "$$image_path/index.json")
+        $(JQ_BIN) -S '{artifactType, configMediaType: .config.mediaType, layerCount: (.layers | length)}' "$$image_path/blobs/$$manifest_digest" > $@
+    """,
+    toolchains = ["@jq_toolchains//:resolved_toolchain"],
+)
+
+write_file(
+    name = "case22_derived_expected",
+    out = "case22_derived_expected.json",
+    content = [json.encode_indent({
+        "artifactType": "application/spdx+json",
+        "configMediaType": "application/vnd.oci.empty.v1+json",
+        "layerCount": 2,
+    })],
+)
+
+assert_json_matches(
+    name = "test_case22_derived",
+    file1 = ":case22_derived_manifest",
+    file2 = ":case22_derived_expected",
+)
+
+oci_image(
+    name = "case22_platform_artifact",
+    architecture = "amd64",
+    artifact_type = "application/spdx+json",
+    labels = {"foo": "bar"},
+    os = "linux",
+    tars = [":case13_empty_tar"],
+)
+
+assert_oci_config(
+    name = "test_case22_platform_config",
+    architecture_eq = "amd64",
+    image = ":case22_platform_artifact",
+    labels_eq = {"foo": "bar"},
+    os_eq = "linux",
+)
+
 # build them as test.
 build_test(
     name = "test",

@@ -1,6 +1,7 @@
 load("@aspect_bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@aspect_bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load(":artifact_type_tests.bzl", "artifact_type_test_suite")
 load(":pull_tests.bzl", "parse_image_test", "parse_www_authenticate_test")
 
 IMAGES_TO_TEST = {
@@ -86,3 +87,5 @@ build_test(
 parse_image_test(name = "parse_image_test")
 
 parse_www_authenticate_test(name = "parse_www_authenticate_test")
+
+artifact_type_test_suite(name = "artifact_type_tests")

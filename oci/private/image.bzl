@@ -94,6 +94,7 @@ If `group/gid` is not specified, the default group and supplementary groups of t
     "variant": attr.string(doc = "The variant of the specified CPU architecture. eg: `v6`, `v7`, `v8`. See: https://github.com/opencontainers/image-spec/blob/main/image-index.md#platform-variants for more."),
     "labels": attr.label(doc = "A file containing a dictionary of labels. Each line should be in the form `name=value`.", allow_single_file = True),
     "annotations": attr.label(doc = "A file containing a dictionary of annotations. Each line should be in the form `name=value`.", allow_single_file = True),
+    "artifact_type": attr.string(doc = "The `artifactType` of the OCI manifest. When set without `base`, `os`, or `architecture`, `oci_image` produces a platform-independent OCI 1.1 artifact manifest using the empty config (`application/vnd.oci.empty.v1+json`)."),
     "_image_sh": attr.label(default = "image.sh", allow_single_file = True),
     "_descriptor_sh": attr.label(default = "descriptor.sh", executable = True, cfg = "exec", allow_single_file = True),
 } | util.IS_EXEC_PLATFORM_WINDOWS_ATTRS
@@ -135,10 +136,17 @@ def _calculate_descriptor(ctx, idx, layer, zstd, jq, coreutils, regctl):
     return descriptor
 
 def _oci_image_impl(ctx):
-    if not ctx.attr.base and (not ctx.attr.os or not ctx.attr.architecture):
-        fail("'os' and 'architecture' are mandatory when 'base' is unspecified.")
     if ctx.attr.base and (ctx.attr.os or ctx.attr.architecture or ctx.attr.variant):
         fail("'os', 'architecture' and 'variant' come from the image provided by 'base' and cannot be overridden.")
+
+    empty_config = bool(ctx.attr.artifact_type) and not ctx.attr.base and not ctx.attr.os and not ctx.attr.architecture and not ctx.attr.variant
+    if not ctx.attr.base and not empty_config and (not ctx.attr.os or not ctx.attr.architecture):
+        fail("'os' and 'architecture' are mandatory when 'base' is unspecified.")
+
+    if empty_config:
+        for attr_name in ("created", "entrypoint", "cmd", "exposed_ports", "volumes", "env", "labels", "user", "workdir"):
+            if getattr(ctx.attr, attr_name):
+                fail("'%s' cannot be set when 'artifact_type' is used without 'base' or 'os'/'architecture' (use 'annotations' for manifest metadata, or specify 'os' and 'architecture')." % attr_name)
 
     regctl = ctx.toolchains["@rules_oci//oci:regctl_toolchain_type"]
     jq = ctx.toolchains["@aspect_bazel_lib//lib:jq_toolchain_type"]
@@ -180,6 +188,8 @@ def _oci_image_impl(ctx):
             base_default_info = ctx.attr.base[DefaultInfo]
             transitive_inputs.append(base_default_info.default_runfiles.files)
             transitive_inputs.append(base_default_info.files)
+    elif empty_config:
+        args.add("--empty")
     else:
         # create a scratch base image with given os/arch[/variant]
         args.add(_platform_str(ctx.attr.os, ctx.attr.architecture, ctx.attr.variant), format = "--scratch=%s")
@@ -230,6 +240,9 @@ def _oci_image_impl(ctx):
     if ctx.attr.annotations:
         args.add(ctx.file.annotations.path, format = "--annotations=%s")
         inputs.append(ctx.file.annotations)
+
+    if ctx.attr.artifact_type:
+        args.add(ctx.attr.artifact_type, format = "--artifact-type=%s")
 
     if ctx.attr.user:
         args.add(ctx.attr.user, format = "--user=%s")
