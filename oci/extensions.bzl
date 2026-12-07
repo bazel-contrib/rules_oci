@@ -40,6 +40,7 @@ def _oci_extension(module_ctx):
     root_direct_deps = []
     root_direct_dev_deps = []
     reproducible = True
+    registered_toolchains = {}
     for mod in module_ctx.modules:
         for pull in mod.tags.pull:
             if not pull.reproducible or not pull.digest:
@@ -77,6 +78,11 @@ def _oci_extension(module_ctx):
                 deps.append("%s_crane_toolchains" % toolchains.name)
                 deps.append("%s_regctl_toolchains" % toolchains.name)
 
+            # rules_oci itself declares the default "oci" toolchains, so the same name
+            # arrives from more than one module. Generate its repositories only once.
+            if toolchains.name in registered_toolchains:
+                continue
+            registered_toolchains[toolchains.name] = True
             oci_register_toolchains(toolchains.name, register = False)
 
     # Allow use_repo calls to be automatically managed by `bazel mod tidy`. See
