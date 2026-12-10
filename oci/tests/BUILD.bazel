@@ -1,7 +1,7 @@
 load("@aspect_bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@aspect_bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//oci:defs.bzl", "oci_image")
+load("//oci:defs.bzl", "oci_image", "oci_image_index")
 load(":pull_tests.bzl", "parse_image_test", "parse_www_authenticate_test")
 load(":windows_wrap_tests.bzl", "windows_wrappers_test")
 
@@ -124,11 +124,31 @@ oci_image(
 
 windows_wrappers_test(
     name = "windows_wrappers_test",
+    expected_launchers = {
+        # descriptor.sh is a source file outside the wrapper's directory, so it is run by its path
+        "oci/tests/_wrap/wrap_app/descriptor_0.bat": "oci/private/descriptor.sh",
+    },
     expected_wrappers = [
         "oci/tests/_wrap/wrap_app/descriptor_0.bat",
         "oci/tests/wrap_wrap_app.bat",
     ],
     target_under_test = ":wrap_app",
+)
+
+oci_image_index(
+    name = "wrap_app_index",
+    images = [":wrap_app"],
+    tags = ["manual"],
+)
+
+windows_wrappers_test(
+    name = "windows_wrappers_index_test",
+    expected_launchers = {
+        # The index launcher is generated next to the wrapper, so it is run relative to it
+        "oci/tests/wrap_wrap_app_index.bat": "%parent_dir%image_index_wrap_app_index.sh",
+    },
+    expected_wrappers = ["oci/tests/wrap_wrap_app_index.bat"],
+    target_under_test = ":wrap_app_index",
 )
 
 windows_wrappers_test(
