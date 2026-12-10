@@ -45,7 +45,12 @@ sed \
     "$TEMPLATE" >"$SCRIPT"
 chmod +x "$SCRIPT"
 
-"$SCRIPT" "--from=$BASE"
+# image.sh discards regctl's errors, so say what most likely went wrong.
+if ! "$SCRIPT" "--from=$BASE"; then
+    echo "image.sh failed; regctl cannot rewrite a read-only oci-layout:" >&2
+    ls -l "$OUTPUT/oci-layout" >&2
+    exit 1
+fi
 
 if [[ -z "$(find "$OUTPUT/oci-layout" -perm -u+w)" ]]; then
     echo "$OUTPUT/oci-layout is not writable" >&2
