@@ -201,20 +201,27 @@ def _maybe_wrap_launcher_for_windows(ctx, bash_launcher):
     - add IS_EXEC_PLATFORM_WINDOWS_ATTRS to the rule attrs
     - make sure the bash_launcher is in the inputs to the action
     - @bazel_tools//tools/sh:toolchain_type should appear in the rules toolchains
+    - add windows_launcher_runfiles(ctx) to the action tools or the rule runfiles
     """
     if not is_windows_exec(ctx):
         return bash_launcher
 
     win_launcher = ctx.actions.declare_file("wrap_%s.bat" % ctx.label.name)
+    sh_toolchain = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"]
+    shell = getattr(sh_toolchain, "shell", None)
+    if shell:
+        bash_bin = "%parent_dir%" + "../" * len(win_launcher.dirname.split("/")) + shell.path
+    else:
+        bash_bin = sh_toolchain.path
     ctx.actions.write(
         output = win_launcher,
         content = r"""@echo off
 SETLOCAL ENABLEEXTENSIONS
 SETLOCAL ENABLEDELAYEDEXPANSION
-for %%a in ("{bash_bin}") do set "bash_bin_dir=%%~dpa"
-set PATH=%bash_bin_dir%;%PATH%
 set "parent_dir=%~dp0"
 set "parent_dir=!parent_dir:\=/!"
+for %%a in ("{bash_bin}") do set "bash_bin_dir=%%~dpa"
+set PATH=%bash_bin_dir%;%PATH%
 set args=%*
 rem Escape \ and * in args before passing it with double quote
 if defined args (
@@ -223,13 +230,22 @@ if defined args (
 )
 "{bash_bin}" -c "%parent_dir%{launcher} !args!"
 """.format(
-            bash_bin = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"].path,
+            bash_bin = bash_bin,
             launcher = paths.relativize(bash_launcher.path, win_launcher.dirname),
         ),
         is_executable = True,
     )
 
     return win_launcher
+
+def _windows_launcher_runfiles(ctx):
+    """The runfiles of the shell that maybe_wrap_launcher_for_windows runs, empty if it runs a path."""
+    if not is_windows_exec(ctx):
+        return ctx.runfiles()
+    sh_toolchain = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"]
+    if not getattr(sh_toolchain, "shell", None):
+        return ctx.runfiles()
+    return sh_toolchain.shell_runfiles
 
 def _file_exists(rctx, path):
     result = rctx.execute(["stat", path])
@@ -326,6 +342,7 @@ util = struct(
     validate_image_platform = _validate_image_platform,
     warning = _warning,
     maybe_wrap_launcher_for_windows = _maybe_wrap_launcher_for_windows,
+    windows_launcher_runfiles = _windows_launcher_runfiles,
     file_exists = _file_exists,
     build_manifest_json = _build_manifest_json,
     assert_crane_version_at_least = _assert_crane_version_at_least,
