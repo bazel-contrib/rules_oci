@@ -123,12 +123,12 @@ def _calculate_descriptor(ctx, idx, layer, zstd, jq, coreutils, regctl):
                 regctl.regctl_info.binary.dirname,
             ]),
         },
-        tools = [
+        tools = depset([
             jq.jqinfo.bin,
             zstd.zstdinfo.binary,
             coreutils.coreutils_info.bin,
             regctl.regctl_info.binary,
-        ],
+        ], transitive = [util.windows_launcher_runfiles(ctx).files]),
         mnemonic = "OCIDescriptor",
         progress_message = "OCI Descriptor %{input}",
     )
@@ -254,11 +254,11 @@ def _oci_image_impl(ctx):
         outputs = [output],
         env = action_env,
         executable = util.maybe_wrap_launcher_for_windows(ctx, builder),
-        tools = [
+        tools = depset([
             regctl.regctl_info.binary,
             jq.jqinfo.bin,
             coreutils.coreutils_info.bin,
-        ],
+        ], transitive = [util.windows_launcher_runfiles(ctx).files]),
         mnemonic = "OCIImage",
         progress_message = "OCI Image %{label}",
         resource_set = resource_set(ctx.attr),

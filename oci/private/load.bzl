@@ -190,10 +190,10 @@ def _load_impl(ctx):
         executable = util.maybe_wrap_launcher_for_windows(ctx, executable),
         inputs = mtree_inputs,
         outputs = mtree_outputs,
-        tools = [
+        tools = depset([
             jq.jqinfo.bin,
             coreutils.coreutils_info.bin,
-        ],
+        ], transitive = [util.windows_launcher_runfiles(ctx).files]),
         mnemonic = "OCITarballManifest",
     )
 

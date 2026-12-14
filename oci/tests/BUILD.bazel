@@ -1,7 +1,10 @@
 load("@aspect_bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@aspect_bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//oci:defs.bzl", "oci_load", "oci_push")
 load(":pull_tests.bzl", "parse_image_test", "parse_www_authenticate_test")
+load(":windows_shell_tests.bzl", "image_layout", "shell_file_toolchain", "windows_shell_test")
 
 IMAGES_TO_TEST = {
     "linux/amd64": {
@@ -86,3 +89,61 @@ build_test(
 parse_image_test(name = "parse_image_test")
 
 parse_www_authenticate_test(name = "parse_www_authenticate_test")
+
+platform(
+    name = "windows_exec",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+write_file(
+    name = "fake_bash",
+    out = "fake_bash.exe",
+    content = [],
+)
+
+shell_file_toolchain(
+    name = "shell_file",
+    shell = ":fake_bash",
+)
+
+toolchain(
+    name = "shell_file_toolchain",
+    exec_compatible_with = ["@platforms//os:windows"],
+    toolchain = ":shell_file",
+    toolchain_type = "@bazel_tools//tools/sh:toolchain_type",
+)
+
+image_layout(
+    name = "windows_shell_image",
+    tags = ["manual"],
+)
+
+oci_load(
+    name = "windows_shell_load",
+    image = ":windows_shell_image",
+    repo_tags = ["windows_shell:latest"],
+    tags = ["manual"],
+)
+
+oci_push(
+    name = "windows_shell_push",
+    image = ":windows_shell_image",
+    repository = "index.docker.io/windows_shell/test",
+    tags = ["manual"],
+)
+
+windows_shell_test(
+    name = "windows_shell_load_test",
+    shell = ":fake_bash",
+    target_under_test = ":windows_shell_load",
+)
+
+windows_shell_test(
+    name = "windows_shell_push_test",
+    expect_runfiles = True,
+    shell = ":fake_bash",
+    target_under_test = ":windows_shell_push",
+)
