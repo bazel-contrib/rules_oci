@@ -1,7 +1,7 @@
 load("@aspect_bazel_lib//lib:diff_test.bzl", "diff_test")
 load("@aspect_bazel_lib//lib:run_binary.bzl", "run_binary")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load(":pull_tests.bzl", "parse_image_test", "parse_www_authenticate_test")
+load(":pull_tests.bzl", "parse_image_test", "parse_www_authenticate_test", "registry_credentials_test")
 
 IMAGES_TO_TEST = {
     "linux/amd64": {
@@ -86,3 +86,5 @@ build_test(
 parse_image_test(name = "parse_image_test")
 
 parse_www_authenticate_test(name = "parse_www_authenticate_test")
+
+registry_credentials_test(name = "registry_credentials_test")

@@ -1,6 +1,7 @@
 "Unit tests for oci_pull implementation"
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load("//oci/private:authn.bzl", "authn")
 load("//oci/private:util.bzl", "util")
 
 def _parse_image_test_impl(ctx):
@@ -60,3 +61,40 @@ Bearer2 realm="https://auth.docker.io/token",service="registry.docker.io",scope=
     return unittest.end(env)
 
 parse_www_authenticate_test = unittest.make(_parse_www_authenticate_test_impl)
+
+def _registry_credentials_test_impl(ctx):
+    env = unittest.begin(ctx)
+    credentials = {"username": "test-user", "password": "test-password"}
+    basic = {"type": "basic", "login": "test-user", "password": "test-password"}
+
+    for key, registry, expected in [
+        ("registry.example", "registry.example", basic),
+        ("https://registry.example/v1/", "registry.example", basic),
+        ("https://registry.example/v1", "registry.example", basic),
+        ("https://registry.example/v2", "registry.example", basic),
+        ("registry.example/v2", "registry.example", {}),
+        ("https://registry.example/v2/", "registry.example", basic),
+        ("http://registry.example:5000/v2", "registry.example:5000", basic),
+        ("http://[::1]:5000/v2", "[::1]:5000", basic),
+        ("https://registry.example:5000/v2", "registry.example", {}),
+        ("https://registry.example:5000/v2", "registry.example:5001", {}),
+        ("https://other-registry.example/v2", "registry.example", {}),
+        ("https://registry.example/team/v2", "registry.example", {}),
+        ("https://registry.example/v2/team", "registry.example", {}),
+        ("https://user@registry.example/v2", "registry.example", {}),
+        ("https:///registry.example/v2", "registry.example", {}),
+        ("ftp://registry.example/v2", "registry.example", {}),
+        ("https://registry.example/v2?query", "registry.example", {}),
+    ]:
+        config = json.encode({"auths": {key: credentials}})
+        rctx = struct(
+            attr = struct(www_authenticate_challenges = {}),
+            os = struct(environ = {}),
+            read = lambda path, watch = "auto": config,
+        )
+        authenticator = authn.new(rctx, config_path = "config.json", reproducible = True)
+        asserts.equals(env, expected, authenticator.get_token(registry, "test/image"), key)
+
+    return unittest.end(env)
+
+registry_credentials_test = unittest.make(_registry_credentials_test_impl)

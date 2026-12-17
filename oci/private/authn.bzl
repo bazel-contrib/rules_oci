@@ -85,8 +85,19 @@ _WWW_AUTH = {
 }
 
 def _strip_host(url):
-    # TODO: a principled way of doing this
-    return url.replace("http://", "").replace("https://", "").replace("/v1/", "")
+    scheme, separator, rest = url.partition("://")
+    if separator and scheme not in ("http", "https"):
+        return None
+
+    host, slash, path = (rest if separator else url).partition("/")
+    if not separator and slash and path != "v1/":
+        # A bare key such as registry.example/v2 can scope credentials to a repository.
+        return None
+    if slash and path not in ("v1", "v1/", "v2", "v2/"):
+        return None
+    if not host or any([char in host for char in ("@", "?", "#", "\\")]):
+        return None
+    return host
 
 # Path of the auth file is determined by the order described here;
 # https://github.com/google/go-containerregistry/tree/main/pkg/authn#tldr-for-consumers-of-this-package
