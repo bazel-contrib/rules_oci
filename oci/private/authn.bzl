@@ -84,7 +84,7 @@ _WWW_AUTH = {
     },
 }
 
-def _strip_host(url):
+def _strip_host(url, registry_scheme):
     scheme, separator, rest = url.partition("://")
     if separator and scheme not in ("http", "https"):
         return None
@@ -94,6 +94,10 @@ def _strip_host(url):
         # A bare key such as registry.example/v2 can scope credentials to a repository.
         return None
     if slash and path not in ("v1", "v1/", "v2", "v2/"):
+        return None
+
+    # Keep new HTTPS aliases out of plaintext pulls, including /v1 without a trailing slash.
+    if registry_scheme == "http" and scheme == "https" and path in ("v1", "v2", "v2/"):
         return None
     if not host or any([char in host for char in ("@", "?", "#", "\\")]):
         return None
@@ -267,7 +271,7 @@ def _get_auth(rctx, state, registry, allow_fail):
     # first look into per registry credHelpers if it exists
     if "credHelpers" in config:
         for host_raw in config["credHelpers"]:
-            host = _strip_host(host_raw)
+            host = _strip_host(host_raw, rctx.attr.scheme)
             if host == registry:
                 helper_val = config["credHelpers"][host_raw]
                 pattern = _fetch_auth_via_creds_helper(rctx, host_raw, helper_val, allow_fail)
@@ -275,7 +279,7 @@ def _get_auth(rctx, state, registry, allow_fail):
     # if no match for per registry credential helper for the host then look into auths dictionary
     if "auths" in config and len(pattern.keys()) == 0:
         for host_raw in config["auths"]:
-            host = _strip_host(host_raw)
+            host = _strip_host(host_raw, rctx.attr.scheme)
             if host == registry:
                 auth_val = config["auths"][host_raw]
 
