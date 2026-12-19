@@ -1,0 +1,50 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_oci//oci:defs.bzl", "oci_image")
+load("@tar.bzl", "tar")
+
+write_file(
+    name = "hello",
+    out = "hello.txt",
+    content = ["hello"],
+)
+
+tar(
+    name = "layer",
+    srcs = [":hello"],
+)
+
+oci_image(
+    name = "base",
+    architecture = "amd64",
+    os = "linux",
+    tars = [":layer"],
+)
+
+# image.sh copies blobs on Windows, where cp keeps the read-only attribute of its
+# Bazel input. It must not copy a layer twice, and the blobs of the base must
+# stay writable for regctl.
+sh_test(
+    name = "copied_blobs_test",
+    srcs = ["copied_blobs_test.bash"],
+    args = [
+        "$(rootpath //oci/private:image.sh)",
+        "$(JQ_BIN)",
+        "$(COREUTILS_BIN)",
+        "$(REGCTL_BIN)",
+        "$(rootpath :base)",
+        "$(rootpath :layer)",
+    ],
+    data = [
+        ":base",
+        ":layer",
+        "//oci/private:image.sh",
+        "@coreutils_toolchains//:resolved_toolchain",
+        "@jq_toolchains//:resolved_toolchain",
+        "@oci_regctl_toolchains//:current_toolchain",
+    ],
+    toolchains = [
+        "@coreutils_toolchains//:resolved_toolchain",
+        "@jq_toolchains//:resolved_toolchain",
+        "@oci_regctl_toolchains//:current_toolchain",
+    ],
+)
