@@ -7,6 +7,8 @@ readonly PUSH_IMAGE_INDEX="$3"
 readonly PUSH_IMAGE_REPOSITORY_FILE="$4"
 readonly PUSH_IMAGE_WO_TAGS="$5"
 readonly PUSH_IMAGE_WO_REPOSITORY="$6"
+readonly PUSH_IMAGE_CRLF_TAGS="$7"
+readonly PUSH_IMAGE_CRLF_REPOSITORY_FILE="$8"
 
 # start a registry
 output=$(mktemp)
@@ -61,3 +63,27 @@ fi
 REPOSITORY="${REGISTRY}/local-wo-repository"
 "${PUSH_IMAGE_WO_REPOSITORY}" --repository "${REPOSITORY}"
 "${CRANE}" digest "$REPOSITORY:latest"
+
+# should push image with the tags from a file with Windows line endings
+REPOSITORY="${REGISTRY}/local-crlf-tags"
+"${PUSH_IMAGE_CRLF_TAGS}" --repository "${REPOSITORY}"
+"${CRANE}" digest "$REPOSITORY:latest"
+"${CRANE}" digest "$REPOSITORY:nightly"
+
+# should push image with default tags when the environment is close to the limit of 32000 bytes that
+# xargs of Git for Windows has
+REPOSITORY="${REGISTRY}/local-large-environment"
+LARGE_VARIABLE="$(printf '%030000d' 0)" "${PUSH_IMAGE}" --repository "${REPOSITORY}"
+"${CRANE}" digest "$REPOSITORY:latest"
+
+# should push image to the repository from a file with Windows line endings. The port of the
+# registry is not known at build time, so it is the proxy for the host in the file.
+HTTP_PROXY="http://${REGISTRY}" HTTPS_PROXY="http://${REGISTRY}" "${PUSH_IMAGE_CRLF_REPOSITORY_FILE}"
+"${CRANE}" digest "${REGISTRY}/crlf-repository-file:latest"
+
+# should tag the reference that crane pushed. With --index that is the index of the layout and not
+# the image in it. crane uploads that index to the digest of the image, so its registry can't serve
+# the image afterwards and the tag fails. Check which reference the script wanted to tag.
+REPOSITORY="${REGISTRY}/local-flag-index"
+REF=$("${PUSH_IMAGE_WO_TAGS}" --repository "${REPOSITORY}" --tag "custom" --index) || true
+grep "GET /v2/local-flag-index/manifests/${REF#*@}" "${output}"
