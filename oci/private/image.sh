@@ -41,7 +41,9 @@ function base_from() {
       relative="$(coreutils realpath --relative-to="$OUTPUT/blobs/sha256" "$blob" --no-symlinks)"
       coreutils ln -s "$relative" "$OUTPUT/blobs/$relative_to_blobs"
     else
-      coreutils cp --no-preserve=mode "$blob" "$OUTPUT/blobs/$relative_to_blobs"
+      # On Windows a file made by cp is read-only like its Bazel input, and regctl
+      # cannot replace it when it writes the same config or manifest again.
+      coreutils cat "$blob" >"$OUTPUT/blobs/$relative_to_blobs"
     fi
   done
   coreutils cp --no-preserve=mode "$path/oci-layout" "$OUTPUT/oci-layout"
@@ -110,7 +112,9 @@ function add_layer() {
   if [[ "$USE_TREEARTIFACT_SYMLINKS" == "1" ]]; then
     relative=$(coreutils realpath --no-symlinks --canonicalize-missing --relative-to="$OUTPUT/blobs/sha256" "$path" )
     coreutils ln --force --symbolic "$relative" "$output_path"
-  else
+  elif [[ ! -e "$output_path" ]]; then
+    # A blob that exists has the same content, and on Windows it may be a
+    # read-only copy that cp cannot write to.
     coreutils cp --no-preserve=mode "$path" "$output_path"
   fi
 }

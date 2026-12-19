@@ -147,7 +147,8 @@ def _oci_image_impl(ctx):
 
     output = ctx.actions.declare_directory(ctx.label.name)
 
-    use_symlinks = bazel_features.rules.permits_treeartifact_uplevel_symlinks
+    # Creating a symlink on Windows needs a privilege that most users do not have.
+    use_symlinks = bazel_features.rules.permits_treeartifact_uplevel_symlinks and not util.is_windows_exec(ctx)
 
     # create the image builder
     builder = ctx.actions.declare_file("image_%s.sh" % ctx.label.name)
