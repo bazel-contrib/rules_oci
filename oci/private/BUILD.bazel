@@ -86,6 +86,7 @@ bzl_library(
     ],
     deps = [
         "//oci/private:util",
+        "@aspect_bazel_lib//lib:windows_utils",
     ],
 )
 

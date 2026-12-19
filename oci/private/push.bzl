@@ -1,6 +1,7 @@
 "Implementation details for the push rule"
 
 load("@aspect_bazel_lib//lib:paths.bzl", "BASH_RLOCATION_FUNCTION", "to_rlocation_path")
+load("@aspect_bazel_lib//lib:windows_utils.bzl", "create_windows_native_launcher_script")
 load("//oci/private:util.bzl", "util")
 
 _DOC = """Push an oci_image or oci_image_index to a remote registry.
@@ -198,7 +199,7 @@ def _impl(ctx):
             fail("`repository` attribute should not contain digest or tag. got: {}".format(ctx.attr.repository))
 
     executable = ctx.actions.declare_file("push_%s.sh" % ctx.label.name)
-    files = [ctx.file.image]
+    files = [ctx.file.image, executable]
     substitutions = {
         "{{BASH_RLOCATION_FUNCTION}}": BASH_RLOCATION_FUNCTION,
         "{{crane_path}}": to_rlocation_path(ctx, crane.crane_info.binary),
@@ -229,7 +230,12 @@ def _impl(ctx):
     runfiles = runfiles.merge(crane.default.default_runfiles)
     runfiles = runfiles.merge(ctx.attr._runfiles.default_runfiles)
 
-    return DefaultInfo(executable = util.maybe_wrap_launcher_for_windows(ctx, executable), runfiles = runfiles)
+    # util.maybe_wrap_launcher_for_windows is for actions. An executable is started outside the
+    # execroot, so its launcher has to find the script in the runfiles.
+    if util.is_windows_exec(ctx):
+        executable = create_windows_native_launcher_script(ctx, executable)
+
+    return DefaultInfo(executable = executable, runfiles = runfiles)
 
 oci_push_lib = struct(
     implementation = _impl,
