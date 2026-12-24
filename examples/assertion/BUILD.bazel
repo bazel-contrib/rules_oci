@@ -607,6 +607,53 @@ assert_oci_config(
     image = ":case20",
 )
 
+# Case 21: layer media type overrides
+write_file(
+    name = "case21_blob",
+    out = "case21.bin",
+    content = ["not a tar"],
+)
+
+oci_image(
+    name = "case21",
+    architecture = "amd64",
+    layer_media_types = {
+        ":case21_blob": "application/vnd.example.layer.v1",
+    },
+    os = "linux",
+    tars = [
+        ":empty_tar",
+        ":case21_blob",
+    ],
+)
+
+genrule(
+    name = "case21_media_types",
+    srcs = [":case21"],
+    outs = ["case21_media_types.json"],
+    cmd = """
+        set -euo pipefail
+        digest=$$($(JQ_BIN) -r '.manifests[0].digest | sub(":"; "/")' $(location :case21)/index.json)
+        $(JQ_BIN) '[.layers[].mediaType]' $(location :case21)/blobs/$$digest > $@
+    """,
+    toolchains = ["@jq_toolchains//:resolved_toolchain"],
+)
+
+write_file(
+    name = "case21_expected_media_types",
+    out = "case21_expected_media_types.json",
+    content = [json.encode([
+        "application/vnd.oci.image.layer.v1.tar",
+        "application/vnd.example.layer.v1",
+    ])],
+)
+
+assert_json_matches(
+    name = "test_case21",
+    file1 = ":case21_media_types",
+    file2 = ":case21_expected_media_types",
+)
+
 # build them as test.
 build_test(
     name = "test",

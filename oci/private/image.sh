@@ -78,9 +78,13 @@ function add_layer() {
 
   desc="$(coreutils cat "$2")"
 
+  # An explicit media type is used verbatim, including any compression suffix.
+  if [[ -n "$(jq -r '.mediaType // empty' <<< "$desc")" ]]; then
+    media_type="$(jq -r '.mediaType' <<< "$desc")"
+    desc="$(jq '.compression = ""' <<< "$desc")"
   # If the base image uses docker media types, then add new layer with oci-spec
   # interchangable media type.
-  if [[ $(get_manifest | jq -r '.mediaType') == "application/vnd.docker."* ]]; then
+  elif [[ $(get_manifest | jq -r '.mediaType') == "application/vnd.docker."* ]]; then
     media_type="application/vnd.docker.image.rootfs.diff.tar"
     comp_ext="."
   else

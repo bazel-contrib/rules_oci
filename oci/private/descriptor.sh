@@ -15,6 +15,7 @@ PATH="$HPATH:$PATH"
 archive="$1"
 output="$2"
 label="$3"
+media_type="${4:-}"
 
 digest="$(regctl digest <"$archive")"
 diffid="$digest"
@@ -35,6 +36,7 @@ jq -n \
     --arg digest "$digest" \
     --argjson size "$size" \
     --arg label "$label" \
+    --arg media_type "$media_type" \
 '{
     digest: $digest, 
     diffid: $diffid, 
@@ -44,4 +46,4 @@ jq -n \
         created: "1970-01-01T00:00:00Z",
         created_by: "bazel build \($label)"
     }
-}' >"$output"
+} + (if $media_type != "" then {mediaType: $media_type} else {} end)' >"$output"

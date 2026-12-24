@@ -66,12 +66,20 @@ _attrs = {
         Typically, you'd provide a file containing a stamp variable replaced by the datetime of the build
         when executed with `--stamp`.
     """),
-    "tars": attr.label_list(allow_files = _ACCEPTED_TAR_EXTENSIONS, doc = """\
+    "tars": attr.label_list(allow_files = True, doc = """\
         List of tar files to add to the image as layers.
         Do not sort this list; the order is preserved in the resulting image.
         Less-frequently changed files belong in lower layers to reduce the network bandwidth required to pull and push.
 
         The authors recommend [dive](https://github.com/wagoodman/dive) to explore the layering of the resulting image.
+
+        Files must have one of the extensions %s, unless their `mediaType` is set by `layer_media_types`.
+    """ % ", ".join(["`%s`" % ext for ext in _ACCEPTED_TAR_EXTENSIONS])),
+    "layer_media_types": attr.label_keyed_string_dict(allow_files = True, doc = """\
+        Overrides the `mediaType` of layers in `tars`, keyed by the layer's label.
+        For layers that are not tar archives, or that need a media type rules_oci does not infer.
+        The value is used verbatim, so it must include any compression suffix such as `+zstd`.
+        The `diff_id` is still computed from the decompressed contents of gzip and zstd layers.
     """),
     # See: https://github.com/opencontainers/image-spec/blob/main/config.md#properties
     "entrypoint": attr.label(doc = "A file containing a newline separated list to be used as the `entrypoint` to execute when the container starts. These values act as defaults and may be replaced by an entrypoint specified when creating a container. NOTE: Setting this attribute will reset the `cmd` attribute", allow_single_file = True),
@@ -104,12 +112,13 @@ def _platform_str(os, arch, variant = None):
         parts["variant"] = variant
     return json.encode(parts)
 
-def _calculate_descriptor(ctx, idx, layer, zstd, jq, coreutils, regctl):
+def _calculate_descriptor(ctx, idx, layer, media_type, zstd, jq, coreutils, regctl):
     descriptor = ctx.actions.declare_file("%s.%s.descriptor.json" % (ctx.label.name, idx))
     args = ctx.actions.args()
     args.add(layer)
     args.add(descriptor)
     args.add(layer.owner)
+    args.add(media_type)
     ctx.actions.run(
         executable = util.maybe_wrap_launcher_for_windows(ctx, ctx.executable._descriptor_sh),
         inputs = [layer],
@@ -188,9 +197,21 @@ def _oci_image_impl(ctx):
     if use_symlinks:
         transitive_inputs.append(depset(ctx.files.tars))
 
+    media_types = {}
+    for target, media_type in ctx.attr.layer_media_types.items():
+        for f in target.files.to_list():
+            media_types[f.path] = media_type
+    tar_paths = [layer.path for layer in ctx.files.tars]
+    for path in media_types:
+        if path not in tar_paths:
+            fail("layer_media_types has %s, which is not in tars." % path)
+
     # add layers
     for (i, layer) in enumerate(ctx.files.tars):
-        descriptor = _calculate_descriptor(ctx, i, layer, zstd, jq, coreutils, regctl)
+        media_type = media_types.get(layer.path, "")
+        if not media_type and not [ext for ext in _ACCEPTED_TAR_EXTENSIONS if layer.basename.endswith(ext)]:
+            fail("%s must have one of the extensions %s, or a media type in layer_media_types." % (layer.path, ", ".join(_ACCEPTED_TAR_EXTENSIONS)))
+        descriptor = _calculate_descriptor(ctx, i, layer, media_type, zstd, jq, coreutils, regctl)
         inputs.append(descriptor)
 
         # tars are already added as input above.
