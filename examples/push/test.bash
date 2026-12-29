@@ -9,6 +9,7 @@ readonly PUSH_IMAGE_WO_TAGS="$5"
 readonly PUSH_IMAGE_WO_REPOSITORY="$6"
 readonly PUSH_IMAGE_CRLF_TAGS="$7"
 readonly PUSH_IMAGE_CRLF_REPOSITORY_FILE="$8"
+readonly IMAGE="$9"
 
 # start a registry
 output=$(mktemp)
@@ -69,6 +70,7 @@ REPOSITORY="${REGISTRY}/local-crlf-tags"
 "${PUSH_IMAGE_CRLF_TAGS}" --repository "${REPOSITORY}"
 "${CRANE}" digest "$REPOSITORY:latest"
 "${CRANE}" digest "$REPOSITORY:nightly"
+"${CRANE}" ls "$REPOSITORY" | grep -Fx 'example*'
 
 # should push image with default tags when the environment is close to the limit of 32000 bytes that
 # xargs of Git for Windows has
@@ -85,5 +87,6 @@ HTTP_PROXY="http://${REGISTRY}" HTTPS_PROXY="http://${REGISTRY}" "${PUSH_IMAGE_C
 # the image in it. crane uploads that index to the digest of the image, so its registry can't serve
 # the image afterwards and the tag fails. Check which reference the script wanted to tag.
 REPOSITORY="${REGISTRY}/local-flag-index"
-REF=$("${PUSH_IMAGE_WO_TAGS}" --repository "${REPOSITORY}" --tag "custom" --index) || true
-grep "GET /v2/local-flag-index/manifests/${REF#*@}" "${output}"
+"${PUSH_IMAGE_WO_TAGS}" --repository "${REPOSITORY}" --tag "custom" --index || true
+INDEX_SHA256=$(sha256sum "${IMAGE}/index.json" 2>/dev/null || shasum -a 256 "${IMAGE}/index.json")
+grep "GET /v2/local-flag-index/manifests/sha256:${INDEX_SHA256:0:64}" "${output}"

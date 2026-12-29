@@ -78,8 +78,11 @@ done
 
 if [[ -e "${TAGS_FILE:-}" ]]; then
   # write_file ends lines with \r\n on Windows. xargs fails there when the environment is large.
-  for tag in $(tr -d '\r' < "${TAGS_FILE}")
+  # A for loop does not stop when reading its list fails, and it would expand a * in a tag.
+  tags="$(tr -s '\r\t ' '\n' < "${TAGS_FILE}")"
+  while IFS= read -r tag
   do
+    [[ -n "${tag}" ]] || continue
     "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${REF}" "${tag}"
-  done
+  done <<<"${tags}"
 fi

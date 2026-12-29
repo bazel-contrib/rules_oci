@@ -24,6 +24,8 @@ write_file(
     content = [
         "latest",
         "nightly",
+        # Matches the examples directory in the runfiles, where the test runs.
+        "example*",
     ],
     newline = "windows",
 )
@@ -131,8 +133,10 @@ sh_test(
         "$(location :push_image_wo_repository)",
         "$(location :push_image_crlf_tags)",
         "$(location :push_image_crlf_repository_file)",
+        "$(location :image)",
     ],
     data = [
+        ":image",
         ":push_image",
         ":push_image_crlf_repository_file",
         ":push_image_crlf_tags",
