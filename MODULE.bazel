@@ -6,9 +6,10 @@ module(
     compatibility_level = 1,
 )
 
-bazel_dep(name = "aspect_bazel_lib", version = "2.21.1")
+bazel_dep(name = "bazel_lib", version = "3.9.0", repo_name = "aspect_bazel_lib")
 bazel_dep(name = "bazel_features", version = "1.10.0")
 bazel_dep(name = "bazel_skylib", version = "1.8.2")
+bazel_dep(name = "jq.bzl", version = "0.8.0")
 bazel_dep(name = "package_metadata", version = "0.0.6")
 bazel_dep(name = "platforms", version = "1.0.0")
 bazel_dep(name = "tar.bzl", version = "0.7.0")
@@ -26,9 +27,8 @@ use_repo(zstd, "zstd_toolchains")
 
 register_toolchains("@zstd_toolchains//:all")
 
-bazel_lib = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")
-bazel_lib.jq()
-use_repo(bazel_lib, "jq_toolchains")
+jq = use_extension("@jq.bzl//jq:extensions.bzl", "toolchains")
+use_repo(jq, "jq_toolchains")
 
 tar = use_extension("@tar.bzl//tar:extensions.bzl", "toolchains")
 use_repo(tar, "bsd_tar_toolchains")

@@ -35,6 +35,20 @@ def rules_oci_dependencies():
     )
 
     http_archive(
+        name = "bazel_lib",
+        sha256 = "c7a13f6c76d0615aa743610227cdca3575eeaaa1949a03cf54b40fbaf18cd8a3",
+        strip_prefix = "bazel-lib-3.9.0",
+        url = "https://github.com/bazel-contrib/bazel-lib/releases/download/v3.9.0/bazel-lib-v3.9.0.tar.gz",
+    )
+
+    http_archive(
+        name = "jq.bzl",
+        sha256 = "69963aeaa6ca5f9c1a2810c6e5253c37828c515fb82f39526bccf36f01cd791c",
+        strip_prefix = "jq.bzl-0.8.0",
+        url = "https://github.com/bazel-contrib/jq.bzl/releases/download/v0.8.0/jq.bzl-v0.8.0.tar.gz",
+    )
+
+    http_archive(
         name = "bazel_features",
         sha256 = "95fb3cfd11466b4cad6565e3647a76f89886d875556a4b827c021525cb2482bb",
         strip_prefix = "bazel_features-1.10.0",
