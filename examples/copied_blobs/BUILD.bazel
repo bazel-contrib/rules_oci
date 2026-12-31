@@ -39,6 +39,11 @@ sh_test(
         "@jq_toolchains//:resolved_toolchain",
         "@oci_regctl_toolchains//:current_toolchain",
     ],
+    # The paths that the test passes to image.sh do not work on Windows.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
     toolchains = [
         "@coreutils_toolchains//:resolved_toolchain",
         "@jq_toolchains//:resolved_toolchain",
