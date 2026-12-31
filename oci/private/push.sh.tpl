@@ -14,7 +14,7 @@ readonly REPOSITORY_FILE="$(rlocation "{{repository_file}}")"
 
 REPOSITORY=""
 if [ -f "$REPOSITORY_FILE" ] ; then
-  REPOSITORY=$(tr -d '\n' < "$REPOSITORY_FILE")
+  REPOSITORY=$(tr -d '\r\n' < "$REPOSITORY_FILE")
 fi
 
 # set $@ to be FIXED_ARGS+$@
@@ -67,14 +67,22 @@ fi
 
 DIGEST=$("${JQ}" -r '.manifests[0].digest' "${IMAGE_DIR}/index.json")
 
-REFS=$(mktemp)
-"${CRANE}" push "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${IMAGE_DIR}" "${REPOSITORY}@${DIGEST}" "${ARGS[@]+"${ARGS[@]}"}" --image-refs "${REFS}"
+# crane prints the reference of what it pushed. With --index its digest is not ${DIGEST}.
+REF=$("${CRANE}" push "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${IMAGE_DIR}" "${REPOSITORY}@${DIGEST}" "${ARGS[@]+"${ARGS[@]}"}")
+echo "${REF}"
 
 for tag in "${TAGS[@]+"${TAGS[@]}"}"
 do
-  "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" $(cat "${REFS}") "${tag}"
+  "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${REF}" "${tag}"
 done
 
 if [[ -e "${TAGS_FILE:-}" ]]; then
-  cat "${TAGS_FILE}" | xargs -r -n1 "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" $(cat "${REFS}")
+  # write_file ends lines with \r\n on Windows. xargs fails there when the environment is large.
+  # A for loop does not stop when reading its list fails, and it would expand a * in a tag.
+  tags="$(tr -s '\r\t ' '\n' < "${TAGS_FILE}")"
+  while IFS= read -r tag
+  do
+    [[ -n "${tag}" ]] || continue
+    "${CRANE}" tag "${GLOBAL_FLAGS[@]+"${GLOBAL_FLAGS[@]}"}" "${REF}" "${tag}"
+  done <<<"${tags}"
 fi
