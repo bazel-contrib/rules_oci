@@ -248,12 +248,19 @@ def _oci_image_impl(ctx):
         # This one is for Windows Git MSys
         action_env["MSYS_NO_PATHCONV"] = "1"
 
+    executable = builder
+    arguments = [args]
+    if util.is_windows_exec(ctx):
+        # Not a .bat wrapper: cmd.exe and Bazel do not let the quotes in the JSON of --scratch through.
+        executable = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"].path
+        arguments = [builder.path, args]
+
     ctx.actions.run(
         inputs = depset(inputs, transitive = transitive_inputs),
-        arguments = [args],
+        arguments = arguments,
         outputs = [output],
         env = action_env,
-        executable = util.maybe_wrap_launcher_for_windows(ctx, builder),
+        executable = executable,
         tools = [
             regctl.regctl_info.binary,
             jq.jqinfo.bin,
