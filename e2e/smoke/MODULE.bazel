@@ -16,6 +16,7 @@ bazel_lib.jq()
 use_repo(bazel_lib, "jq_toolchains")
 
 oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
+oci.toolchains()
 oci.pull(
     name = "distroless_base",
     digest = "sha256:ccaef5ee2f1850270d453fdf700a5392534f8d1a8ca2acda391fbb6a06b81c86",
@@ -26,3 +27,4 @@ oci.pull(
     ],
 )
 use_repo(oci, "distroless_base", "distroless_base_linux_amd64", "distroless_base_linux_arm64")
+use_repo(oci, "oci_crane_toolchains", "oci_regctl_toolchains")
