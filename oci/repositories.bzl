@@ -4,10 +4,11 @@ load(
     "@aspect_bazel_lib//lib:repositories.bzl",
     "register_copy_to_directory_toolchains",
     "register_coreutils_toolchains",
-    "register_jq_toolchains",
     "register_zstd_toolchains",
 )
 load("@bazel_features//:deps.bzl", "bazel_features_deps")
+load("@jq.bzl//jq/toolchain:platforms.bzl", "JQ_PLATFORMS", "jq_platform_repo")
+load("@jq.bzl//jq/toolchain:toolchain.bzl", "DEFAULT_JQ_VERSION", "jq_toolchains_repo")
 load("@tar.bzl//tar:extensions.bzl", tar_toolchains_setup = "create_repositories")
 load("//oci/private:toolchains_repo.bzl", "PLATFORMS", "toolchains_repo")
 load("//oci/private:util.bzl", "util")
@@ -118,10 +119,20 @@ def oci_register_toolchains(name, register = True):
     """
     if register:
         bazel_features_deps()
-        register_jq_toolchains(register = register)
         register_coreutils_toolchains(register = register)
         register_copy_to_directory_toolchains(register = register)
         register_zstd_toolchains(register = register)
+        jq_toolchains_repo(
+            name = "{name}_jq_toolchains".format(name = name),
+            user_repository_name = "{name}_jq_toolchains".format(name = name),
+        )
+        for platform in JQ_PLATFORMS.keys():
+            jq_platform_repo(
+                name = "{name}_jq_toolchains_{platform}".format(name = name, platform = platform),
+                platform = platform,
+                version = DEFAULT_JQ_VERSION,
+            )
+        native.register_toolchains("@{name}_jq_toolchains//:all".format(name = name))
         tar_toolchains_setup()
         native.register_toolchains("@bsd_tar_toolchains//:all")
     register_crane_toolchains(name, register = register)

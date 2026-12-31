@@ -1,4 +1,4 @@
-load("@aspect_bazel_lib//lib:testing.bzl", "assert_json_matches")
+load("@jq.bzl//jq:jq.bzl", "jq_test")
 load("@aspect_bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
@@ -287,7 +287,7 @@ write_file(
     content = [str(repo_tags)],
 )
 
-assert_json_matches(
+jq_test(
     name = "test_case9",
     file1 = ":case9_manifest",
     file2 = ":case9_expected_repo_tags",
