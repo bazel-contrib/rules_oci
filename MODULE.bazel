@@ -30,6 +30,9 @@ register_toolchains("@zstd_toolchains//:all")
 jq = use_extension("@jq.bzl//jq:extensions.bzl", "toolchains")
 use_repo(jq, "jq_toolchains")
 
+bazel_lib = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")
+use_repo(bazel_lib, "coreutils_toolchains")
+
 tar = use_extension("@tar.bzl//tar:extensions.bzl", "toolchains")
 use_repo(tar, "bsd_tar_toolchains")
 
