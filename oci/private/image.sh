@@ -32,6 +32,10 @@ function base_from_scratch() {
 
 function base_from() {
   local path="$1"
+  local manifest=
+  local layers=
+  manifest="$(jq -r '.manifests[0].digest | sub(":"; "/")' "$path/index.json")"
+  layers="$(jq -r '.layers[]?.digest | sub(":"; "/")' "$path/blobs/$manifest")"
   # shellcheck disable=SC2045
   for blob in $(coreutils ls -1 -d "$path/blobs/"*/*); do
     local relative_to_blobs="${blob#"$path/blobs"}"
@@ -40,8 +44,12 @@ function base_from() {
       # Relative path from `output/blobs/sha256/` to `$blob`
       relative="$(coreutils realpath --relative-to="$OUTPUT/blobs/sha256" "$blob" --no-symlinks)"
       coreutils ln -s "$relative" "$OUTPUT/blobs/$relative_to_blobs"
-    else
+    elif [[ "$layers" == *"${relative_to_blobs#/}"* ]]; then
       coreutils cp --no-preserve=mode "$blob" "$OUTPUT/blobs/$relative_to_blobs"
+    else
+      # On Windows a file made by cp is read-only like its Bazel input, and regctl
+      # cannot replace it when it writes the same config or manifest again.
+      coreutils cat "$blob" >"$OUTPUT/blobs/$relative_to_blobs"
     fi
   done
   coreutils cp --no-preserve=mode "$path/oci-layout" "$OUTPUT/oci-layout"
@@ -110,7 +118,9 @@ function add_layer() {
   if [[ "$USE_TREEARTIFACT_SYMLINKS" == "1" ]]; then
     relative=$(coreutils realpath --no-symlinks --canonicalize-missing --relative-to="$OUTPUT/blobs/sha256" "$path" )
     coreutils ln --force --symbolic "$relative" "$output_path"
-  else
+  elif [[ ! -e "$output_path" ]]; then
+    # A blob that exists has the same content, and on Windows it may be a
+    # read-only copy that cp cannot write to.
     coreutils cp --no-preserve=mode "$path" "$output_path"
   fi
 }

@@ -147,7 +147,8 @@ def _oci_image_impl(ctx):
 
     output = ctx.actions.declare_directory(ctx.label.name)
 
-    use_symlinks = bazel_features.rules.permits_treeartifact_uplevel_symlinks
+    # Creating a symlink on Windows needs a privilege that most users do not have.
+    use_symlinks = bazel_features.rules.permits_treeartifact_uplevel_symlinks and not util.is_windows_exec(ctx)
 
     # create the image builder
     builder = ctx.actions.declare_file("image_%s.sh" % ctx.label.name)
@@ -176,10 +177,12 @@ def _oci_image_impl(ctx):
         # reuse given base image
         args.add(ctx.file.base.path, format = "--from=%s")
         inputs.append(ctx.file.base)
-        if use_symlinks:
-            base_default_info = ctx.attr.base[DefaultInfo]
-            transitive_inputs.append(base_default_info.default_runfiles.files)
-            transitive_inputs.append(base_default_info.files)
+
+        # The blobs of the base can be symlinks even if this image gets copies: the
+        # base may have been built on another exec platform.
+        base_default_info = ctx.attr.base[DefaultInfo]
+        transitive_inputs.append(base_default_info.default_runfiles.files)
+        transitive_inputs.append(base_default_info.files)
     else:
         # create a scratch base image with given os/arch[/variant]
         args.add(_platform_str(ctx.attr.os, ctx.attr.architecture, ctx.attr.variant), format = "--scratch=%s")
@@ -268,7 +271,7 @@ def _oci_image_impl(ctx):
     return [
         DefaultInfo(
             files = depset([output]),
-            runfiles = ctx.runfiles(transitive_files = depset(transitive = transitive_inputs)),
+            runfiles = ctx.runfiles(transitive_files = depset(transitive = transitive_inputs if use_symlinks else [])),
         ),
     ]
 
